@@ -10,7 +10,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.service.voice.VoiceInteractionService;
-import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -140,11 +139,11 @@ public class MainActivity extends Activity {
         root.addView(section, sectionParams);
 
         addInfo(root, "Приложение установлено", "Экран и системная регистрация доступны.");
-        addInfo(root, "Кнопка Marshall M", "Проверка получения нажатий ещё не завершена.");
+        addInfo(root, "Вызов помощника", "Приложение принимает системный ACTION_ASSIST и показывает подтверждение.");
         addInfo(root, "Яндекс Музыка", "Действия «лайк», «следующий трек» и «пауза» пока не подключены.");
 
         TextView footer = new TextView(this);
-        footer.setText("Сначала выбери Marshall Bridge в настройках цифрового помощника. После этого можно проверять передачу нажатия M.");
+        footer.setText("Если кнопка M отправляет стандартный системный вызов помощника, Marshall Bridge должен открыть это приложение вместо экрана выбора.");
         footer.setTextSize(13);
         footer.setTextColor(muted);
         LinearLayout.LayoutParams footerParams = params(-1, -2);
@@ -164,10 +163,18 @@ public class MainActivity extends Activity {
 
     private void handleAssistIntent(Intent intent) {
         if (intent != null && Intent.ACTION_ASSIST.equals(intent.getAction())) {
+            int count = getSharedPreferences("bridge_state", MODE_PRIVATE)
+                    .getInt("assist_activity_invocations", 0) + 1;
+            getSharedPreferences("bridge_state", MODE_PRIVATE).edit()
+                    .putInt("assist_activity_invocations", count)
+                    .putLong("last_assist_activity_invocation", System.currentTimeMillis())
+                    .apply();
+
             if (assistantStatus != null) {
-                assistantStatus.setText("Приложение вызвано системой как помощник");
+                assistantStatus.setText("Получен системный вызов ACTION_ASSIST");
                 assistantStatus.setTextColor(Color.rgb(35, 125, 76));
             }
+            Toast.makeText(this, "Marshall Bridge: системный вызов получен", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -229,9 +236,9 @@ public class MainActivity extends Activity {
         if (diagnosticStatus != null) {
             diagnosticStatus.setText(
                     "ROLE_ASSISTANT: " + roleHeld
-                    + "\\nVoiceInteractionService active: " + activeService
-                    + "\\nvoice_interaction_service: " + valueOrEmpty(selectedService)
-                    + "\\nassistant: " + valueOrEmpty(selectedAssistant));
+                    + "\nVoiceInteractionService active: " + activeService
+                    + "\nvoice_interaction_service: " + valueOrEmpty(selectedService)
+                    + "\nassistant: " + valueOrEmpty(selectedAssistant));
         }
     }
 
