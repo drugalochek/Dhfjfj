@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
         statusCard.addView(assistantStatus, statusParams);
 
         Button settingsButton = new Button(this);
-        settingsButton.setText("Выбрать помощник в Android");
+        settingsButton.setText("Назначить цифровым помощником");
         settingsButton.setTextColor(Color.WHITE);
         settingsButton.setAllCaps(false);
         settingsButton.setTextSize(15);
@@ -164,6 +164,17 @@ public class MainActivity extends Activity {
     }
 
     private void openAssistantSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            android.app.role.RoleManager roles =
+                    (android.app.role.RoleManager) getSystemService(ROLE_SERVICE);
+            if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                startActivityForResult(
+                        roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT),
+                        41
+                );
+                return;
+            }
+        }
         try {
             startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
         } catch (ActivityNotFoundException e) {
