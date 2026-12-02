@@ -1,17 +1,193 @@
 package com.drugalochek.marshallbridge;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
+    private TextView assistantStatus;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        TextView view = new TextView(this);
-        view.setText("Marshall Yandex Bridge\\n\\nPrototype installed. Set this app as the digital assistant in Android settings to test assistant handoff.");
-        view.setTextSize(18);
-        view.setPadding(32, 48, 32, 32);
-        setContentView(view);
+
+        Window window = getWindow();
+        window.setStatusBarColor(Color.rgb(246, 247, 249));
+        window.setNavigationBarColor(Color.rgb(246, 247, 249));
+        window.getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        );
+
+        int page = Color.rgb(246, 247, 249);
+        int ink = Color.rgb(24, 27, 32);
+        int muted = Color.rgb(105, 112, 122);
+        int accent = Color.rgb(31, 35, 41);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(page);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(24), dp(28), dp(24), dp(28));
+        root.setBackgroundColor(page);
+        scroll.addView(root);
+
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            int top;
+            int bottom;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                top = bars.top;
+                bottom = bars.bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            root.setPadding(dp(24), dp(20) + top, dp(24), dp(24) + bottom);
+            return insets;
+        });
+
+        TextView eyebrow = new TextView(this);
+        eyebrow.setText("MARSHALL  /  YANDEX MUSIC");
+        eyebrow.setTextSize(12);
+        eyebrow.setLetterSpacing(0.10f);
+        eyebrow.setTextColor(muted);
+        root.addView(eyebrow);
+
+        TextView title = new TextView(this);
+        title.setText("Marshall Bridge");
+        title.setTextSize(30);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setTextColor(ink);
+        LinearLayout.LayoutParams titleParams = params(-1, -2);
+        titleParams.topMargin = dp(12);
+        root.addView(title, titleParams);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Настройка кнопки M для управления музыкой");
+        subtitle.setTextSize(15);
+        subtitle.setTextColor(muted);
+        LinearLayout.LayoutParams subParams = params(-1, -2);
+        subParams.topMargin = dp(8);
+        root.addView(subtitle, subParams);
+
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setPadding(dp(18), dp(18), dp(18), dp(18));
+        statusCard.setBackgroundColor(Color.WHITE);
+        LinearLayout.LayoutParams cardParams = params(-1, -2);
+        cardParams.topMargin = dp(30);
+        root.addView(statusCard, cardParams);
+
+        TextView statusCaption = new TextView(this);
+        statusCaption.setText("СИСТЕМНЫЙ ПОМОЩНИК");
+        statusCaption.setTextSize(11);
+        statusCaption.setLetterSpacing(0.08f);
+        statusCaption.setTextColor(muted);
+        statusCard.addView(statusCaption);
+
+        assistantStatus = new TextView(this);
+        assistantStatus.setTextSize(17);
+        assistantStatus.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        assistantStatus.setTextColor(ink);
+        LinearLayout.LayoutParams statusParams = params(-1, -2);
+        statusParams.topMargin = dp(10);
+        statusCard.addView(assistantStatus, statusParams);
+
+        Button settingsButton = new Button(this);
+        settingsButton.setText("Выбрать помощник в Android");
+        settingsButton.setTextColor(Color.WHITE);
+        settingsButton.setAllCaps(false);
+        settingsButton.setTextSize(15);
+        settingsButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
+        LinearLayout.LayoutParams buttonParams = params(-1, dp(54));
+        buttonParams.topMargin = dp(18);
+        statusCard.addView(settingsButton, buttonParams);
+        settingsButton.setOnClickListener(v -> openAssistantSettings());
+
+        TextView section = new TextView(this);
+        section.setText("СОСТОЯНИЕ ПРОЕКТА");
+        section.setTextSize(11);
+        section.setLetterSpacing(0.08f);
+        section.setTextColor(muted);
+        LinearLayout.LayoutParams sectionParams = params(-1, -2);
+        sectionParams.topMargin = dp(30);
+        root.addView(section, sectionParams);
+
+        addInfo(root, "Приложение установлено", "Экран и системная регистрация доступны.");
+        addInfo(root, "Кнопка Marshall M", "Проверка получения нажатий ещё не завершена.");
+        addInfo(root, "Яндекс Музыка", "Действия «лайк», «следующий трек» и «пауза» пока не подключены.");
+
+        TextView footer = new TextView(this);
+        footer.setText("Сначала выбери Marshall Bridge в настройках цифрового помощника. После этого можно проверять передачу нажатия M.");
+        footer.setTextSize(13);
+        footer.setTextColor(muted);
+        LinearLayout.LayoutParams footerParams = params(-1, -2);
+        footerParams.topMargin = dp(26);
+        root.addView(footer, footerParams);
+
+        setContentView(scroll);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshAssistantStatus();
+    }
+
+    private void refreshAssistantStatus() {
+        if (assistantStatus == null) return;
+        String selected = Settings.Secure.getString(
+                getContentResolver(), "voice_interaction_service"
+        );
+        boolean active = selected != null && selected.contains(getPackageName());
+        assistantStatus.setText(active
+                ? "Marshall Bridge выбран помощником"
+                : "Пока не выбран помощником");
+        assistantStatus.setTextColor(active
+                ? Color.rgb(35, 125, 76)
+                : Color.rgb(176, 92, 35));
+    }
+
+    private void openAssistantSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
+        } catch (ActivityNotFoundException e) {
+            startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
+        }
+    }
+
+    private void addInfo(LinearLayout root, String heading, String detail) {
+        TextView item = new TextView(this);
+        item.setText(heading + "\n" + detail);
+        item.setTextSize(14);
+        item.setTextColor(Color.rgb(45, 50, 58));
+        item.setPadding(dp(16), dp(14), dp(16), dp(14));
+        item.setBackgroundColor(Color.WHITE);
+        LinearLayout.LayoutParams p = params(-1, -2);
+        p.topMargin = dp(10);
+        root.addView(item, p);
+    }
+
+    private LinearLayout.LayoutParams params(int width, int height) {
+        return new LinearLayout.LayoutParams(width, height);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }
