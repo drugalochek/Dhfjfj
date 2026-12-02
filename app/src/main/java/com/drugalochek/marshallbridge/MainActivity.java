@@ -16,6 +16,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private TextView assistantStatus;
@@ -141,6 +142,42 @@ public class MainActivity extends Activity {
         root.addView(footer, footerParams);
 
         setContentView(scroll);
+        handleAssistIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAssistIntent(intent);
+    }
+
+    private void handleAssistIntent(Intent intent) {
+        if (intent != null && Intent.ACTION_ASSIST.equals(intent.getAction())) {
+            if (assistantStatus != null) {
+                assistantStatus.setText("Приложение вызвано системой как помощник");
+                assistantStatus.setTextColor(Color.rgb(35, 125, 76));
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 41) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                android.app.role.RoleManager roles =
+                        (android.app.role.RoleManager) getSystemService(ROLE_SERVICE);
+                if (roles != null && roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                    Toast.makeText(this, "Marshall Bridge назначен помощником", Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this,
+                            "Android не назначил приложение помощником. Если окно выбора не появилось, значит приложение не прошло системную проверку.",
+                            Toast.LENGTH_LONG).show();
+                }
+            }
+            refreshAssistantStatus();
+        }
     }
 
     @Override
@@ -151,10 +188,17 @@ public class MainActivity extends Activity {
 
     private void refreshAssistantStatus() {
         if (assistantStatus == null) return;
-        String selected = Settings.Secure.getString(
-                getContentResolver(), "voice_interaction_service"
-        );
-        boolean active = selected != null && selected.contains(getPackageName());
+        boolean active = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            android.app.role.RoleManager roles =
+                    (android.app.role.RoleManager) getSystemService(ROLE_SERVICE);
+            active = roles != null && roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT);
+        } else {
+            String selected = Settings.Secure.getString(
+                    getContentResolver(), "voice_interaction_service"
+            );
+            active = selected != null && selected.contains(getPackageName());
+        }
         assistantStatus.setText(active
                 ? "Marshall Bridge выбран помощником"
                 : "Пока не выбран помощником");
@@ -168,10 +212,15 @@ public class MainActivity extends Activity {
             android.app.role.RoleManager roles =
                     (android.app.role.RoleManager) getSystemService(ROLE_SERVICE);
             if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
-                startActivityForResult(
-                        roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT),
-                        41
-                );
+                try {
+                    startActivityForResult(
+                            roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT),
+                            41
+                    );
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(this, "Android не смог открыть запрос роли помощника", Toast.LENGTH_LONG).show();
+                    startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS));
+                }
                 return;
             }
         }
