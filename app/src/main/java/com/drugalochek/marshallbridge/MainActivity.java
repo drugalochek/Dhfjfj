@@ -3,11 +3,13 @@ package com.drugalochek.marshallbridge;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.ComponentName;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.service.voice.VoiceInteractionService;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -20,6 +22,7 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private TextView assistantStatus;
+    private TextView diagnosticStatus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,6 +112,13 @@ public class MainActivity extends Activity {
         statusParams.topMargin = dp(10);
         statusCard.addView(assistantStatus, statusParams);
 
+        diagnosticStatus = new TextView(this);
+        diagnosticStatus.setTextSize(12);
+        diagnosticStatus.setTextColor(muted);
+        LinearLayout.LayoutParams diagnosticParams = params(-1, -2);
+        diagnosticParams.topMargin = dp(12);
+        statusCard.addView(diagnosticStatus, diagnosticParams);
+
         Button settingsButton = new Button(this);
         settingsButton.setText("Назначить цифровым помощником");
         settingsButton.setTextColor(Color.WHITE);
@@ -188,23 +198,45 @@ public class MainActivity extends Activity {
 
     private void refreshAssistantStatus() {
         if (assistantStatus == null) return;
-        boolean active = false;
+
+        boolean roleHeld = false;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             android.app.role.RoleManager roles =
                     (android.app.role.RoleManager) getSystemService(ROLE_SERVICE);
-            active = roles != null && roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT);
-        } else {
-            String selected = Settings.Secure.getString(
-                    getContentResolver(), "voice_interaction_service"
-            );
-            active = selected != null && selected.contains(getPackageName());
+            roleHeld = roles != null
+                    && roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT);
         }
-        assistantStatus.setText(active
-                ? "Marshall Bridge выбран помощником"
-                : "Пока не выбран помощником");
-        assistantStatus.setTextColor(active
-                ? Color.rgb(35, 125, 76)
-                : Color.rgb(176, 92, 35));
+
+        ComponentName service = new ComponentName(this, BridgeVoiceInteractionService.class);
+        boolean activeService = VoiceInteractionService.isActiveService(this, service);
+
+        String selectedService = Settings.Secure.getString(
+                getContentResolver(), "voice_interaction_service");
+        String selectedAssistant = Settings.Secure.getString(
+                getContentResolver(), "assistant");
+
+        if (roleHeld && activeService) {
+            assistantStatus.setText("Marshall Bridge активен как системный помощник");
+            assistantStatus.setTextColor(Color.rgb(35, 125, 76));
+        } else if (roleHeld) {
+            assistantStatus.setText("Роль назначена, но Android не активировал VoiceInteractionService");
+            assistantStatus.setTextColor(Color.rgb(176, 92, 35));
+        } else {
+            assistantStatus.setText("Marshall Bridge не назначен системным помощником");
+            assistantStatus.setTextColor(Color.rgb(176, 92, 35));
+        }
+
+        if (diagnosticStatus != null) {
+            diagnosticStatus.setText(
+                    "ROLE_ASSISTANT: " + roleHeld
+                    + "\\nVoiceInteractionService active: " + activeService
+                    + "\\nvoice_interaction_service: " + valueOrEmpty(selectedService)
+                    + "\\nassistant: " + valueOrEmpty(selectedAssistant));
+        }
+    }
+
+    private String valueOrEmpty(String value) {
+        return value == null || value.isEmpty() ? "(пусто)" : value;
     }
 
     private void openAssistantSettings() {
